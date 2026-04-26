@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CarIQ — AI Car Classifier</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c27;
+    --accent: #e8ff47;
+    --accent2: #ff6b35;
+    --text: #f0f0f0;
+    --muted: #6b6b7e;
+    --border: rgba(255,255,255,0.07);
+    --radius: 16px;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  .noise {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    opacity: 0.6;
+  }
+
+  .glow-orb {
+    position: fixed; width: 500px; height: 500px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(232,255,71,0.06) 0%, transparent 70%);
+    top: -100px; right: -100px; pointer-events: none; z-index: 0;
+  }
+
+  .container {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+    position: relative; z-index: 1;
+  }
+
+  header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    margin-bottom: 48px;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 28px;
+    letter-spacing: -1px;
+  }
+  .logo span { color: var(--accent); }
+
+  .badge {
+    background: rgba(232,255,71,0.1);
+    border: 1px solid rgba(232,255,71,0.25);
+    color: var(--accent);
+    font-size: 11px; font-weight: 500;
+    padding: 4px 10px; border-radius: 999px;
+    letter-spacing: 0.5px; text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: clamp(36px, 6vw, 64px);
+    line-height: 1.05; letter-spacing: -2px;
+    margin-bottom: 16px;
+  }
+  h1 em { color: var(--accent); font-style: normal; }
+
+  .subtitle {
+    color: var(--muted); font-size: 16px; line-height: 1.6;
+    max-width: 500px; margin-bottom: 40px; font-weight: 300;
+  }
+
+  .model-setup {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 32px;
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  }
+  .model-setup label {
+    font-size: 12px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.5px; flex: 0 0 100%; margin-bottom: 4px;
+    font-weight: 500;
+  }
+  .model-setup input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    min-width: 200px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .model-setup input:focus { border-color: rgba(232,255,71,0.4); }
+  .model-setup input::placeholder { color: var(--muted); }
+
+  .btn-load {
+    background: var(--accent);
+    color: #0a0a0f;
+    border: none; border-radius: 10px;
+    padding: 12px 20px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700; font-size: 13px;
+    cursor: pointer; white-space: nowrap;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+  .btn-load:hover { transform: translateY(-1px); opacity: 0.9; }
+  .model-status { font-size: 12px; color: var(--muted); flex: 0 0 100%; }
+  .model-status.ok { color: #4ade80; }
+
+  .upload-zone {
+    border: 2px dashed rgba(232,255,71,0.2);
+    border-radius: var(--radius);
+    padding: 60px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s;
+    background: rgba(232,255,71,0.02);
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-zone:hover, .upload-zone.drag {
+    border-color: rgba(232,255,71,0.5);
+    background: rgba(232,255,71,0.05);
+  }
+  .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  .upload-icon {
+    width: 56px; height: 56px;
+    background: rgba(232,255,71,0.1);
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 16px;
+    font-size: 24px;
+  }
+  .upload-zone h3 {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 18px;
+    margin-bottom: 6px;
+  }
+  .upload-zone p { color: var(--muted); font-size: 14px; }
+
+  .result-panel {
+    display: none;
+    margin-top: 32px;
+    animation: fadeUp 0.4s ease forwards;
+  }
+  .result-panel.show { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 600px) { .result-grid { grid-template-columns: 1fr; } }
+
+  .preview-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .preview-card img {
+    width: 100%; height: 220px; object-fit: cover; display: block;
+  }
+  .preview-label {
+    padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .preview-label span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .type-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .type-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+
+  .car-type {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 42px;
+    line-height: 1; letter-spacing: -1px;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .confidence-bar {
+    height: 4px; background: var(--surface2); border-radius: 99px; margin: 12px 0;
+    overflow: hidden;
+  }
+  .confidence-fill {
+    height: 100%; background: var(--accent); border-radius: 99px;
+    transition: width 1s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 0%;
+  }
+  .confidence-text { font-size: 12px; color: var(--muted); }
+
+  .all-scores {
+    margin-top: 16px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .score-row {
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+  }
+  .score-name { width: 90px; color: var(--muted); text-transform: capitalize; }
+  .score-bar-wrap { flex: 1; height: 3px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+  .score-bar { height: 100%; border-radius: 99px; background: var(--border); transition: width 0.8s ease; width: 0%; }
+  .score-bar.top { background: var(--accent); }
+  .score-pct { width: 36px; text-align: right; color: var(--muted); }
+
+  .ai-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+  .ai-card-header {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 20px;
+  }
+  .ai-chip {
+    background: rgba(255,107,53,0.15);
+    border: 1px solid rgba(255,107,53,0.3);
+    color: var(--accent2);
+    font-size: 10px; font-weight: 700;
+    padding: 3px 8px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .ai-card-header h3 {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px;
+  }
+
+  .ai-loading {
+    display: flex; align-items: center; gap: 10px;
+    color: var(--muted); font-size: 14px;
+  }
+  .spinner {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent2);
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .ai-content { display: none; }
+  .ai-content.show { display: block; }
+
+  .model-name {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 28px; letter-spacing: -0.5px;
+    margin-bottom: 4px;
+  }
+  .model-brand { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .tag {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    font-size: 12px; padding: 5px 12px; border-radius: 999px;
+    color: var(--text);
+  }
+  .tag.highlight {
+    background: rgba(232,255,71,0.1);
+    border-color: rgba(232,255,71,0.3);
+    color: var(--accent);
+  }
+
+  .info-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 500px) { .info-grid { grid-template-columns: 1fr 1fr; } }
+
+  .info-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px;
+  }
+  .info-box-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .info-box-value { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px; }
+
+  .advice-section h4 {
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px;
+    margin-bottom: 10px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .advice-text {
+    font-size: 15px; line-height: 1.7; color: #c8c8d8;
+  }
+
+  .best-for {
+    margin-top: 16px; padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  }
+  .best-for-label { font-size: 12px; color: var(--muted); }
+
+  .btn-reset {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 10px; padding: 10px 20px;
+    font-family: 'DM Sans', sans-serif; font-size: 14px;
+    cursor: pointer; transition: all 0.2s; display: block; margin-top: 12px;
+  }
+  .btn-reset:hover { border-color: var(--accent); color: var(--accent); }
+
+  .two-ai-label {
+    font-size: 11px; color: var(--muted); margin-bottom: 32px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="glow-orb"></div>
+
+<div class="container">
+  <header>
+    <div>
+      <div class="logo">Car<span>IQ</span></div>
+    </div>
+    <div class="badge">AI Powered</div>
+  </header>
+
+  <h1>What car<br>is <em>that?</em></h1>
+  <p class="subtitle">Upload any car photo. Our dual-AI system classifies the type and identifies the model with buying advice.</p>
+  <div class="two-ai-label">
+    <span class="dot"></span> Teachable Machine &nbsp;+&nbsp; <span class="dot" style="background:var(--accent2)"></span> Claude Vision AI
+  </div>
+
+  <div class="model-setup">
+    <label>Teachable Machine Model URL</label>
+    <input type="text" id="modelUrl" value="https://teachablemachine.withgoogle.com/models/S-l9w-2RW/" />
+    <button class="btn-load" onclick="loadModel()">Load Model</button>
+    <div class="model-status" id="modelStatus">Click "Load Model" to initialise your AI</div>
+  </div>
+
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept="image/*" onchange="handleFile(this.files[0])"/>
+    <div class="upload-icon">🚗</div>
+    <h3>Drop a car photo here</h3>
+    <p>or click to browse — JPG, PNG, WEBP supported</p>
+  </div>
+
+  <div class="result-panel" id="resultPanel">
+    <div class="result-grid">
+      <div class="preview-card">
+        <img id="previewImg" src="" alt="Car preview"/>
+        <div class="preview-label">
+          <span>Uploaded image</span>
+        </div>
+      </div>
+      <div class="type-card">
+        <div>
+          <div class="type-label">Teachable Machine says</div>
+          <div class="car-type" id="carType">—</div>
+          <div class="confidence-bar"><div class="confidence-fill" id="confFill"></div></div>
+          <div class="confidence-text" id="confText"></div>
+        </div>
+        <div class="all-scores" id="allScores"></div>
+      </div>
+    </div>
+
+    <div class="ai-card">
+      <div class="ai-card-header">
+        <div class="ai-chip">Claude Vision AI</div>
+        <h3>Model Identification & Buying Guide</h3>
+      </div>
+      <div class="ai-loading" id="aiLoading">
+        <div class="spinner"></div>
+        <span>Analyzing car with Claude AI...</span>
+      </div>
+      <div class="ai-content" id="aiContent">
+        <div class="model-name" id="aiModelName"></div>
+        <div class="model-brand" id="aiBrand"></div>
+        <div class="tags" id="aiTags"></div>
+        <div class="info-grid" id="aiInfoGrid"></div>
+        <div class="advice-section">
+          <h4>Buying advice</h4>
+          <div class="advice-text" id="aiAdvice"></div>
+        </div>
+        <div class="best-for">
+          <span class="best-for-label">Best for:</span>
+          <div id="aiBestFor"></div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-reset" onclick="resetAll()">↺ Analyse another car</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+<script>
+let model = null;
+
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+
+async function loadModel() {
+  const url = document.getElementById('modelUrl').value.trim();
+  if (!url) { alert('Please paste your Teachable Machine URL first!'); return; }
+  const statusEl = document.getElementById('modelStatus');
+  statusEl.textContent = 'Loading model...';
+  statusEl.className = 'model-status';
+  try {
+    const modelURL = url.endsWith('/') ? url + 'model.json' : url + '/model.json';
+    const metadataURL = url.endsWith('/') ? url + 'metadata.json' : url + '/metadata.json';
+    model = await tmImage.load(modelURL, metadataURL);
+    statusEl.textContent = '✓ Model loaded! Now upload a car image.';
+    statusEl.className = 'model-status ok';
+  } catch(e) {
+    statusEl.textContent = '✗ Could not load model. Check the URL and try again.';
+  }
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  if (!model) { alert('Please load your Teachable Machine model first!'); return; }
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const img = new Image();
+    img.onload = async () => {
+      document.getElementById('previewImg').src = e.target.result;
+      document.getElementById('resultPanel').className = 'result-panel show';
+      document.getElementById('aiContent').className = 'ai-content';
+      document.getElementById('aiLoading').style.display = 'flex';
+
+      const predictions = await model.predict(img);
+      predictions.sort((a,b) => b.probability - a.probability);
+      const top = predictions[0];
+      document.getElementById('carType').textContent = top.className.toUpperCase();
+      const pct = Math.round(top.probability * 100);
+      setTimeout(() => { document.getElementById('confFill').style.width = pct + '%'; }, 50);
+      document.getElementById('confText').textContent = pct + '% confidence';
+
+      const scoresEl = document.getElementById('allScores');
+      scoresEl.innerHTML = '';
+      predictions.forEach((p, i) => {
+        const w = Math.round(p.probability * 100);
+        scoresEl.innerHTML += '<div class="score-row"><span class="score-name">' + p.className + '</span><div class="score-bar-wrap"><div class="score-bar ' + (i===0?'top':'') + '" style="width:' + w + '%"></div></div><span class="score-pct">' + w + '%</span></div>';
+      });
+
+      await analyzeWithClaude(e.target.result, top.className, pct);
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function analyzeWithClaude(base64DataUrl, carType, confidence) {
+  const base64 = base64DataUrl.split(',')[1];
+  const mediaType = base64DataUrl.split(';')[0].split(':')[1];
+
+  const prompt = 'You are an expert car analyst. Analyze this car image.\n\nMy AI classifier detected it as: "' + carType + '" (' + confidence + '% confidence)\n\nRespond ONLY with a JSON object, no markdown, no extra text:\n{\n  "model": "specific car model name or best guess",\n  "brand": "manufacturer name",\n  "year_range": "e.g. 2020-2024",\n  "price_range": "e.g. ₹8-12 Lakh",\n  "fuel_type": "Petrol / Diesel / Electric / Hybrid",\n  "seating": "e.g. 5 seats",\n  "advice": "2-3 sentence buying advice for Indian families or mechanics",\n  "best_for": ["families", "city driving"],\n  "tags": ["Reliable", "Fuel Efficient"]\n}\n\nIf you cannot identify the exact model, give your best guess based on the car type. Use Indian Rupee pricing.';
+
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
+            { type: "text", text: prompt }
+          ]
+        }]
+      })
+    });
+    const data = await response.json();
+    const text = data.content.map(c => c.text || '').join('');
+    const clean = text.replace(/```json|```/g, '').trim();
+    const result = JSON.parse(clean);
+    renderAIResult(result);
+  } catch(e) {
+    document.getElementById('aiLoading').innerHTML = '<span style="color:#ff6b6b">Could not connect to AI. Check your internet connection.</span>';
+  }
+}
+
+function renderAIResult(r) {
+  document.getElementById('aiLoading').style.display = 'none';
+  document.getElementById('aiModelName').textContent = r.model || 'Unknown Model';
+  document.getElementById('aiBrand').textContent = (r.brand || '') + (r.year_range ? '  ·  ' + r.year_range : '');
+
+  const tagsEl = document.getElementById('aiTags');
+  tagsEl.innerHTML = '';
+  (r.tags || []).forEach((t, i) => {
+    tagsEl.innerHTML += '<span class="tag ' + (i===0?'highlight':'') + '">' + t + '</span>';
+  });
+
+  document.getElementById('aiInfoGrid').innerHTML =
+    '<div class="info-box"><div class="info-box-label">Price Range</div><div class="info-box-value">' + (r.price_range||'N/A') + '</div></div>' +
+    '<div class="info-box"><div class="info-box-label">Fuel Type</div><div class="info-box-value">' + (r.fuel_type||'N/A') + '</div></div>' +
+    '<div class="info-box"><div class="info-box-label">Seating</div><div class="info-box-value">' + (r.seating||'N/A') + '</div></div>';
+
+  document.getElementById('aiAdvice').textContent = r.advice || '';
+
+  const bestForEl = document.getElementById('aiBestFor');
+  bestForEl.innerHTML = '';
+  (r.best_for || []).forEach(b => {
+    bestForEl.innerHTML += '<span class="tag">' + b + '</span>';
+  });
+
+  document.getElementById('aiContent').className = 'ai-content show';
+}
+
+function resetAll() {
+  document.getElementById('resultPanel').className = 'result-panel';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('carType').textContent = '—';
+  document.getElementById('confFill').style.width = '0%';
+}
+
+// Auto-load model on page open
+window.addEventListener('load', () => { loadModel(); });
+</script>
+</body>
+</html>
